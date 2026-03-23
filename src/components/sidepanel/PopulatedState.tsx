@@ -58,8 +58,8 @@ interface PopulatedStateProps {
 }
 
 export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps) {
-  const [activeTab, setActiveTab] = useState<"sessions" | "graph" | "projects" | "focus">(
-    (initialTab as "sessions" | "graph" | "projects" | "focus") || "sessions"
+  const [activeTab, setActiveTab] = useState<"sessions" | "graph" | "projects" | "focus" | "ai-analysis">(
+    (initialTab as "sessions" | "graph" | "projects" | "focus" | "ai-analysis") || "sessions"
   )
   const [sessions, setSessions] = useState<Session[]>([])
   const [labels, setLabels] = useState<Label[]>([])
@@ -68,6 +68,8 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
   const [currentPage, setCurrentPage] = useState<{ url: string; title: string } | null>(null)
   const [quickAddRequest, setQuickAddRequest] = useState<{ url: string; title: string } | null>(null)
   const [showCurrentPage, setShowCurrentPage] = useState(false)
+  const [generatedInsights, setGeneratedInsights] = useState<string | null>(null)
+  const [isGeneratingInsights, setIsGeneratingInsights] = useState(false)
 
   // Update activeTab when initialTab changes
   useEffect(() => {
@@ -994,6 +996,19 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
               }}>
               Focus Mode
             </button>
+            <button
+              onClick={() => setActiveTab("ai-analysis")}
+              className={`px-4 py-2 text-sm font-medium transition-all rounded-t-lg flex-shrink-0 ${
+                activeTab === "ai-analysis" ? "" : "opacity-60"
+              }`}
+              style={{
+                backgroundColor: activeTab === "ai-analysis" ? (isDarkMode ? '#1C1C1E' : 'white') : "transparent",
+                color: activeTab === "ai-analysis" ? (isDarkMode ? '#3e91ff' : '#0072de') : (isDarkMode ? '#FFFFFF' : '#64748b'),
+                borderBottom: activeTab === "ai-analysis" ? `2px solid ${isDarkMode ? '#3e91ff' : '#0072de'}` : "none",
+                fontFamily: "'Breeze Sans'"
+              }}>
+              AI Analysis
+            </button>
           </div>
         </div>
 
@@ -1015,8 +1030,8 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
             <GraphPanel />
           </div>
         ) : activeTab === "projects" ? (
-            <ProjectsPanel 
-              projects={projects} 
+            <ProjectsPanel
+              projects={projects}
               sessions={sessions}
               expandedProjects={expandedProjects}
               onToggleProject={(projectId) => {
@@ -1026,8 +1041,8 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
               }}
               onDetectProjects={async () => {
                 try {
-                  const response = await sendMessage<{ projects: Project[] }>({ 
-                    type: "DETECT_PROJECTS" 
+                  const response = await sendMessage<{ projects: Project[] }>({
+                    type: "DETECT_PROJECTS"
                   })
                   if (response?.projects) {
                     setProjects(response.projects)
@@ -1043,8 +1058,8 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
                     payload: { projectId, updates }
                   })
                   // Reload projects
-                  const response = await sendMessage<{ projects: Project[] }>({ 
-                    type: "GET_PROJECTS" 
+                  const response = await sendMessage<{ projects: Project[] }>({
+                    type: "GET_PROJECTS"
                   })
                   if (response?.projects) {
                     setProjects(response.projects)
@@ -1058,10 +1073,10 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
                   await sendMessage({
                     type: "DELETE_PROJECT",
                     payload: { projectId }
-                  })  
+                  })
                   // Reload projects
-                  const response = await sendMessage<{ projects: Project[] }>({ 
-                    type: "GET_PROJECTS" 
+                  const response = await sendMessage<{ projects: Project[] }>({
+                    type: "GET_PROJECTS"
                   })
                   if (response?.projects) {
                     setProjects(response.projects)
@@ -1078,6 +1093,36 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
             />
         ) : activeTab === "focus" ? (
           <FocusPanel />
+        ) : activeTab === "ai-analysis" ? (
+          <AIAnalysisPanel
+            clusters={clusters}
+            generatedInsights={generatedInsights}
+            isGeneratingInsights={isGeneratingInsights}
+            onGenerateInsights={async () => {
+              try {
+                setIsGeneratingInsights(true)
+                const clusterInfo = clusters
+                  ? `Found ${clusters.length} clusters: ${clusters.map(c => `${c.label} (${c.pages.length} pages)`).join(", ")}`
+                  : "No cluster data available"
+
+                const result = await sendMessage<{ success: boolean; insights?: string; error?: string }>({
+                  type: "GET_INSIGHTS",
+                  clusterInfo: clusterInfo
+                })
+
+                if (result?.success && result?.insights) {
+                  setGeneratedInsights(result.insights)
+                  log("Insights generated successfully")
+                } else {
+                  error("Failed to generate insights:", result?.error)
+                }
+              } catch (err) {
+                error("Error generating insights:", err)
+              } finally {
+                setIsGeneratingInsights(false)
+              }
+            }}
+          />
         ) : (
           <>
         {/* Sticky Search Bar Only */}
@@ -1655,7 +1700,77 @@ function DaySection({
   )
 }
 
-// Session Item Component (for actual sessions from IndexedDB)
+// AI Analysis Panel Component
+interface AIAnalysisPanelProps {
+  clusters: KnowledgeGraph | null
+  generatedInsights: string | null
+  isGeneratingInsights: boolean
+  onGenerateInsights: () => void
+}
+
+function AIAnalysisPanel({ clusters, generatedInsights, isGeneratingInsights, onGenerateInsights }: AIAnalysisPanelProps) {
+  const isDarkMode = document.documentElement.classList.contains('dark')
+
+  return (
+    <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+      <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-[#2C2C2E] dark:to-[#3A3A3C] rounded-xl p-4 border border-blue-200 dark:border-[#4A4A4C]">
+        <h2 className="text-base font-semibold text-blue-900 dark:text-blue-300 mb-2" style={{ fontFamily: "'Breeze Sans'" }}>
+          Research Insights
+        </h2>
+        <p className="text-sm text-blue-800 dark:text-blue-200 mb-4" style={{ fontFamily: "'Breeze Sans'" }}>
+          Generate AI-powered insights about your browsing patterns and research topics
+        </p>
+        <button
+          onClick={onGenerateInsights}
+          disabled={isGeneratingInsights || !clusters}
+          className="px-4 py-2 rounded-lg font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
+          style={{ fontFamily: "'Breeze Sans'" }}>
+          {isGeneratingInsights ? "Generating..." : "Generate Insights"}
+        </button>
+      </div>
+
+      {generatedInsights && (
+        <div className="bg-green-50 dark:bg-[#2C2C2E] rounded-xl p-4 border border-green-200 dark:border-[#4A4A4C]">
+          <h3 className="text-sm font-semibold text-green-900 dark:text-green-300 mb-3" style={{ fontFamily: "'Breeze Sans'" }}>
+            Generated Insights
+          </h3>
+          <p className="text-sm text-green-800 dark:text-green-200 leading-relaxed mb-3" style={{ fontFamily: "'Breeze Sans'" }}>
+            {generatedInsights}
+          </p>
+          <button
+            onClick={() => {
+              /* Clear insights */
+            }}
+            className="text-xs text-green-600 dark:text-green-400 hover:underline"
+            style={{ fontFamily: "'Breeze Sans'" }}>
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {clusters && !isGeneratingInsights && !generatedInsights && (
+        <div className="bg-gray-50 dark:bg-[#2C2C2E] rounded-xl p-4 border border-gray-200 dark:border-[#3A3A3C]">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-300 mb-2" style={{ fontFamily: "'Breeze Sans'" }}>
+            Knowledge Graph Summary
+          </h3>
+          <div className="text-sm text-gray-700 dark:text-gray-400 space-y-1">
+            <p style={{ fontFamily: "'Breeze Sans'" }}>
+              Clusters found: <span className="font-medium">{clusters.length}</span>
+            </p>
+            <p style={{ fontFamily: "'Breeze Sans'" }}>
+              Total pages: <span className="font-medium">{clusters.nodes?.length || 0}</span>
+            </p>
+            <p style={{ fontFamily: "'Breeze Sans'" }}>
+              Relationships: <span className="font-medium">{clusters.edges?.length || 0}</span>
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 interface SessionItemProps {
   session: Session
   isExpanded: boolean
