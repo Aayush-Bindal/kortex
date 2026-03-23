@@ -14,7 +14,6 @@ import type { AppSettings } from "~/types/settings"
 import { DEFAULT_SETTINGS, getSensitivityThreshold } from "~/types/settings"
 import { SettingsModal } from "./SettingsModal"
 import { log, warn, error} from "~/lib/logger"
-import { summarizeText, generateText } from "~/lib/ai"
 
 // Mock filter data - will be fetched from API
 const MOCK_FILTERS = [
@@ -59,8 +58,8 @@ interface PopulatedStateProps {
 }
 
 export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps) {
-  const [activeTab, setActiveTab] = useState<"sessions" | "graph" | "projects" | "focus" | "ai-analysis">(
-    (initialTab as "sessions" | "graph" | "projects" | "focus" | "ai-analysis") || "sessions"
+  const [activeTab, setActiveTab] = useState<"sessions" | "graph" | "projects" | "focus">(
+    (initialTab as "sessions" | "graph" | "projects" | "focus") || "sessions"
   )
   const [sessions, setSessions] = useState<Session[]>([])
   const [labels, setLabels] = useState<Label[]>([])
@@ -69,8 +68,6 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
   const [currentPage, setCurrentPage] = useState<{ url: string; title: string } | null>(null)
   const [quickAddRequest, setQuickAddRequest] = useState<{ url: string; title: string } | null>(null)
   const [showCurrentPage, setShowCurrentPage] = useState(false)
-  const [generatedInsights, setGeneratedInsights] = useState<string | null>(null)
-  const [isGeneratingInsights, setIsGeneratingInsights] = useState(false)
 
   // Update activeTab when initialTab changes
   useEffect(() => {
@@ -997,19 +994,6 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
               }}>
               Focus Mode
             </button>
-            <button
-              onClick={() => setActiveTab("ai-analysis")}
-              className={`px-4 py-2 text-sm font-medium transition-all rounded-t-lg flex-shrink-0 ${
-                activeTab === "ai-analysis" ? "" : "opacity-60"
-              }`}
-              style={{
-                backgroundColor: activeTab === "ai-analysis" ? (isDarkMode ? '#1C1C1E' : 'white') : "transparent",
-                color: activeTab === "ai-analysis" ? (isDarkMode ? '#3e91ff' : '#0072de') : (isDarkMode ? '#FFFFFF' : '#64748b'),
-                borderBottom: activeTab === "ai-analysis" ? `2px solid ${isDarkMode ? '#3e91ff' : '#0072de'}` : "none",
-                fontFamily: "'Breeze Sans'"
-              }}>
-              AI Analysis
-            </button>
           </div>
         </div>
 
@@ -1094,52 +1078,6 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
             />
         ) : activeTab === "focus" ? (
           <FocusPanel />
-        ) : activeTab === "ai-analysis" ? (
-          <AIAnalysisPanel
-            clusters={clusters}
-            generatedInsights={generatedInsights}
-            isGeneratingInsights={isGeneratingInsights}
-            onGenerateInsights={async () => {
-              try {
-                setIsGeneratingInsights(true)
-
-                // Group nodes by cluster ID
-                let clusterInfo = "No browsing data available"
-                if (clusters && clusters.nodes && clusters.nodes.length > 0) {
-                  const clusterGroups: Record<number, string[]> = {}
-                  clusters.nodes.forEach(node => {
-                    if (!clusterGroups[node.cluster]) {
-                      clusterGroups[node.cluster] = []
-                    }
-                    clusterGroups[node.cluster].push(node.title)
-                  })
-
-                  const clusterSummaries = Object.entries(clusterGroups).map(([clusterId, titles]) => {
-                    return `Cluster ${clusterId}: ${titles.slice(0, 5).join(", ")}${titles.length > 5 ? ` and ${titles.length - 5} more` : ""}`
-                  })
-
-                  clusterInfo = `User browsed ${clusters.nodes.length} pages organized into ${Object.keys(clusterGroups).length} topic clusters:\n${clusterSummaries.join("\n")}`
-                }
-
-                log("Generating insights for browsing data...")
-
-                // Call RunAnywhere SDK directly from sidepanel (has full WASM support)
-                const prompt = `Analyze this browsing activity data:\n${clusterInfo}\n\nProvide 2-3 key insights about what the user was researching or working on. Be concise.`
-                const insights = await generateText(prompt)
-
-                if (insights) {
-                  setGeneratedInsights(insights)
-                  log("Insights generated successfully")
-                } else {
-                  error("Failed to generate insights - no result returned")
-                }
-              } catch (err) {
-                error("Error generating insights:", err)
-              } finally {
-                setIsGeneratingInsights(false)
-              }
-            }}
-          />
         ) : (
           <>
         {/* Sticky Search Bar Only */}
@@ -1951,20 +1889,6 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
               className="p-1 rounded hover:bg-gray-200 dark:hover:bg-[#3A3A3C] transition-colors opacity-0 group-hover:opacity-100"
               title="Edit session name">
               <Edit2 className="h-3.5 w-3.5 text-[#9A9FA6]" />
-            </button>
-          )}
-          {!isEditingName && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation()
-                handleSummarizeSession()
-              }}
-              disabled={isSummarizing}
-              className="p-1 rounded hover:bg-blue-100 dark:hover:bg-[#3A3A3C] transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50"
-              title="Summarize session with AI">
-              <span className="text-xs font-medium text-[#0072DE]">
-                {isSummarizing ? "..." : "Summarize"}
-              </span>
             </button>
           )}
         </div>
