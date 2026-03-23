@@ -20,20 +20,36 @@ let llmLoadPromise: Promise<boolean> | null = null
  * Ensure the LLM model is loaded. Idempotent.
  */
 async function ensureLLMModel(): Promise<boolean> {
-  if (llmModelLoaded) return true
-  if (llmLoadPromise) return llmLoadPromise
+  if (llmModelLoaded) {
+    console.log("[TextGen] Model already loaded")
+    return true
+  }
+  if (llmLoadPromise) {
+    console.log("[TextGen] Model loading in progress, waiting...")
+    return llmLoadPromise
+  }
 
   llmLoadPromise = (async () => {
     try {
+      console.log("[TextGen] Ensuring RunAnywhere SDK is initialized...")
       const sdkReady = await ensureRunAnywhereInitialized()
-      if (!sdkReady) return false
+      if (!sdkReady) {
+        console.error("[TextGen] SDK initialization failed")
+        return false
+      }
 
+      console.log("[TextGen] Loading LLM model:", LLM_MODEL_ID)
+      console.log("[TextGen] Model URL:", LLM_MODEL_URL)
+      console.log("[TextGen] This may take several minutes on first run (downloading ~700MB)...")
       log("[TextGen] Loading LLM model:", LLM_MODEL_ID)
+
       await TextGeneration.loadModel(LLM_MODEL_URL, LLM_MODEL_ID)
       llmModelLoaded = true
+      console.log("[TextGen] LLM model loaded successfully!")
       log("[TextGen] LLM model loaded:", LLM_MODEL_ID)
       return true
     } catch (err) {
+      console.error("[TextGen] Failed to load LLM model:", err)
       logError("[TextGen] Failed to load LLM model:", err)
       llmModelLoaded = false
       llmLoadPromise = null
@@ -49,15 +65,25 @@ async function ensureLLMModel(): Promise<boolean> {
  * Returns the generated text, or null on failure.
  */
 export async function generateText(prompt: string): Promise<string | null> {
-  if (!prompt) return null
+  if (!prompt) {
+    console.log("[TextGen] No prompt provided")
+    return null
+  }
 
+  console.log("[TextGen] Starting text generation...")
   const ready = await ensureLLMModel()
-  if (!ready) return null
+  if (!ready) {
+    console.error("[TextGen] Model not ready, cannot generate")
+    return null
+  }
 
   try {
+    console.log("[TextGen] Generating text (this may take 10-30 seconds)...")
     const result = await TextGeneration.generate(prompt)
+    console.log("[TextGen] Generation complete:", result.text?.slice(0, 100) + "...")
     return result.text ?? null
   } catch (err) {
+    console.error("[TextGen] Generation failed:", err)
     logError("[TextGen] Generation failed:", err)
     return null
   }

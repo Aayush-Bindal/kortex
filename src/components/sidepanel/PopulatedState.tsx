@@ -1837,18 +1837,22 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
       const pages = session.pages.map(p => p.title || p.url)
       const pagesList = pages.join(", ")
 
-      log("Summarizing session with", pages.length, "pages")
+      console.log("[Kortex] Starting summarization for", pages.length, "pages")
+      console.log("[Kortex] Pages:", pagesList.slice(0, 200) + (pagesList.length > 200 ? "..." : ""))
+      console.log("[Kortex] This may take a while on first run (downloading ~700MB model)...")
 
       // Call RunAnywhere SDK directly from sidepanel (has full WASM support)
       const summary = await summarizeText(pagesList)
 
       if (summary) {
         setGeneratedSummary(summary)
-        log("Session summary generated successfully")
+        console.log("[Kortex] Summary generated successfully:", summary)
       } else {
+        console.error("[Kortex] Failed to generate summary - no result returned")
         error("Failed to generate summary - no result returned")
       }
     } catch (err) {
+      console.error("[Kortex] Error summarizing session:", err)
       error("Error summarizing session:", err)
     } finally {
       setIsSummarizing(false)
