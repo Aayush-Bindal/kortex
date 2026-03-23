@@ -61,7 +61,7 @@ Before you begin, ensure you have installed:
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/kortex-ai/kortex.git
+git clone https://github.com/aayush-bindal/kortex.git
 cd kortex
 ```
 
@@ -594,32 +594,3 @@ Kortex is built as a Manifest V3 extension, which has important constraints and 
 - Referenced via chrome.runtime.getURL() for proper loading
 - Single-threaded execution for MV3 compliance
 - No WebGPU/WebNN accelerators (not supported in service workers)
-
-### Security & Isolation
-
-- Content scripts isolated from page scripts
-- Message validation on all IPC
-- No external script injection
-- Content Security Policy enforced
-
----
-
-## Contributing
-
-Contributions are welcome. Please:
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-For development setup and guidelines, see CONTRIBUTING.md
-
----
-
-## License
-
-MIT License - see LICENSE file for details
-
-Built by Team Aegis, Thapar University

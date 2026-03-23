@@ -1673,6 +1673,8 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
   const [isDismissed, setIsDismissed] = useState(false)
   const [isEditingName, setIsEditingName] = useState(false)
   const [editedName, setEditedName] = useState(session.inferredTitle || "")
+  const [generatedSummary, setGeneratedSummary] = useState<string | null>(null)
+  const [isSummarizing, setIsSummarizing] = useState(false)
   const timeStart = new Date(session.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const timeEnd = new Date(session.endTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   const domains = [...new Set(session.pages.map((p) => new URL(p.url).hostname.replace('www.', '')))].slice(0, 3)
@@ -1687,7 +1689,30 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
       setIsEditingName(false)
     }
   }
-  
+
+  const handleSummarizeSession = async () => {
+    try {
+      setIsSummarizing(true)
+      const pages = session.pages.map(p => p.title || p.url)
+
+      const result = await sendMessage<{ success: boolean; summary?: string; error?: string }>({
+        type: "SUMMARIZE_SESSION",
+        pages: pages
+      })
+
+      if (result?.success && result?.summary) {
+        setGeneratedSummary(result.summary)
+        log("Session summary generated successfully")
+      } else {
+        error("Failed to generate summary:", result?.error)
+      }
+    } catch (err) {
+      error("Error summarizing session:", err)
+    } finally {
+      setIsSummarizing(false)
+    }
+  }
+
   // Fetch label suggestion if session has no label
   useEffect(() => {
     if (!session.labelId && !isDismissed) {
@@ -1780,6 +1805,20 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
               className="p-1 rounded hover:bg-gray-200 dark:hover:bg-[#3A3A3C] transition-colors opacity-0 group-hover:opacity-100"
               title="Edit session name">
               <Edit2 className="h-3.5 w-3.5 text-[#9A9FA6]" />
+            </button>
+          )}
+          {!isEditingName && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation()
+                handleSummarizeSession()
+              }}
+              disabled={isSummarizing}
+              className="p-1 rounded hover:bg-blue-100 dark:hover:bg-[#3A3A3C] transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50"
+              title="Summarize session with AI">
+              <span className="text-xs font-medium text-[#0072DE]">
+                {isSummarizing ? "..." : "Summarize"}
+              </span>
             </button>
           )}
         </div>
@@ -1938,6 +1977,25 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
       {/* Links List */}
       {isExpanded && (
         <div className="flex flex-col gap-1 pt-2" onClick={(e) => e.stopPropagation()}>
+          {/* AI-Generated Summary */}
+          {generatedSummary && (
+            <div className="mb-3 p-2 rounded-lg bg-blue-50 dark:bg-[#3A3A3C] border border-blue-200 dark:border-[#4A4A4C]">
+              <p className="text-xs font-medium text-blue-900 dark:text-blue-300 mb-1">Session Summary</p>
+              <p className="text-xs text-blue-800 dark:text-blue-200 leading-snug">
+                {generatedSummary}
+              </p>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setGeneratedSummary(null)
+                }}
+                className="text-xs text-blue-500 dark:text-blue-300 mt-1 hover:underline"
+                style={{ fontFamily: "'Breeze Sans'" }}>
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {/* Individual Links */}
           {session.pages
             .filter((page) => page.title && page.title.trim() !== "") // Skip pages without valid titles

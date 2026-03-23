@@ -1358,6 +1358,71 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       })
     return true
   }
+
+  // RunAnywhere SDK: Summarize Session
+  if (message.type === "SUMMARIZE_SESSION") {
+    ;(async () => {
+      try {
+        const { pages } = message
+        const pagesList = pages && Array.isArray(pages) ? pages.join(", ") : ""
+
+        if (!pagesList) {
+          sendResponse({ success: false, error: "No pages provided" })
+          return
+        }
+
+        log("[Background] Summarizing session with", pages?.length || 0, "pages")
+
+        // Import summarizeText from RunAnywhere SDK
+        const { summarizeText } = await import("~/lib/ai")
+        const summary = await summarizeText(pagesList)
+
+        if (summary) {
+          log("[Background] Session summary generated successfully")
+          sendResponse({ success: true, summary })
+        } else {
+          sendResponse({ success: false, error: "Failed to generate summary" })
+        }
+      } catch (err) {
+        error("[Background] SUMMARIZE_SESSION error:", err)
+        sendResponse({ success: false, error: String(err) })
+      }
+    })()
+    return true
+  }
+
+  // RunAnywhere SDK: Generate Insights
+  if (message.type === "GET_INSIGHTS") {
+    ;(async () => {
+      try {
+        const { clusterInfo } = message
+
+        if (!clusterInfo) {
+          sendResponse({ success: false, error: "No cluster info provided" })
+          return
+        }
+
+        log("[Background] Generating insights...")
+
+        // Import generateText from RunAnywhere SDK
+        const { generateText } = await import("~/lib/ai")
+
+        const prompt = `Analyze this browsing activity data:\n${clusterInfo}\n\nProvide 2-3 key insights about what the user was researching or working on. Be concise.`
+        const insights = await generateText(prompt)
+
+        if (insights) {
+          log("[Background] Insights generated successfully")
+          sendResponse({ success: true, insights })
+        } else {
+          sendResponse({ success: false, error: "Failed to generate insights" })
+        }
+      } catch (err) {
+        error("[Background] GET_INSIGHTS error:", err)
+        sendResponse({ success: false, error: String(err) })
+      }
+    })()
+    return true
+  }
 })
 
 // Periodic broadcaster to capture dwell/idle changes
