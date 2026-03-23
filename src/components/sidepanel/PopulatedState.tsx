@@ -14,6 +14,7 @@ import type { AppSettings } from "~/types/settings"
 import { DEFAULT_SETTINGS, getSensitivityThreshold } from "~/types/settings"
 import { SettingsModal } from "./SettingsModal"
 import { log, warn, error} from "~/lib/logger"
+import { summarizeText, generateText } from "~/lib/ai"
 
 // Mock filter data - will be fetched from API
 const MOCK_FILTERS = [
@@ -1120,16 +1121,17 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
                   clusterInfo = `User browsed ${clusters.nodes.length} pages organized into ${Object.keys(clusterGroups).length} topic clusters:\n${clusterSummaries.join("\n")}`
                 }
 
-                const result = await sendMessage<{ success: boolean; insights?: string; error?: string }>({
-                  type: "GET_INSIGHTS",
-                  clusterInfo: clusterInfo
-                })
+                log("Generating insights for browsing data...")
 
-                if (result?.success && result?.insights) {
-                  setGeneratedInsights(result.insights)
+                // Call RunAnywhere SDK directly from sidepanel (has full WASM support)
+                const prompt = `Analyze this browsing activity data:\n${clusterInfo}\n\nProvide 2-3 key insights about what the user was researching or working on. Be concise.`
+                const insights = await generateText(prompt)
+
+                if (insights) {
+                  setGeneratedInsights(insights)
                   log("Insights generated successfully")
                 } else {
-                  error("Failed to generate insights:", result?.error)
+                  error("Failed to generate insights - no result returned")
                 }
               } catch (err) {
                 error("Error generating insights:", err)
@@ -1833,17 +1835,18 @@ function SessionItem({ session, isExpanded, onToggle, labels, onUpdateSessionLab
     try {
       setIsSummarizing(true)
       const pages = session.pages.map(p => p.title || p.url)
+      const pagesList = pages.join(", ")
 
-      const result = await sendMessage<{ success: boolean; summary?: string; error?: string }>({
-        type: "SUMMARIZE_SESSION",
-        pages: pages
-      })
+      log("Summarizing session with", pages.length, "pages")
 
-      if (result?.success && result?.summary) {
-        setGeneratedSummary(result.summary)
+      // Call RunAnywhere SDK directly from sidepanel (has full WASM support)
+      const summary = await summarizeText(pagesList)
+
+      if (summary) {
+        setGeneratedSummary(summary)
         log("Session summary generated successfully")
       } else {
-        error("Failed to generate summary:", result?.error)
+        error("Failed to generate summary - no result returned")
       }
     } catch (err) {
       error("Error summarizing session:", err)
