@@ -1101,9 +1101,24 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
             onGenerateInsights={async () => {
               try {
                 setIsGeneratingInsights(true)
-                const clusterInfo = clusters
-                  ? `Found ${clusters.length} clusters: ${clusters.map(c => `${c.label} (${c.pages.length} pages)`).join(", ")}`
-                  : "No cluster data available"
+
+                // Group nodes by cluster ID
+                let clusterInfo = "No browsing data available"
+                if (clusters && clusters.nodes && clusters.nodes.length > 0) {
+                  const clusterGroups: Record<number, string[]> = {}
+                  clusters.nodes.forEach(node => {
+                    if (!clusterGroups[node.cluster]) {
+                      clusterGroups[node.cluster] = []
+                    }
+                    clusterGroups[node.cluster].push(node.title)
+                  })
+
+                  const clusterSummaries = Object.entries(clusterGroups).map(([clusterId, titles]) => {
+                    return `Cluster ${clusterId}: ${titles.slice(0, 5).join(", ")}${titles.length > 5 ? ` and ${titles.length - 5} more` : ""}`
+                  })
+
+                  clusterInfo = `User browsed ${clusters.nodes.length} pages organized into ${Object.keys(clusterGroups).length} topic clusters:\n${clusterSummaries.join("\n")}`
+                }
 
                 const result = await sendMessage<{ success: boolean; insights?: string; error?: string }>({
                   type: "GET_INSIGHTS",
