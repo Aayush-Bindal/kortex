@@ -390,15 +390,15 @@ export function PopulatedState({ onShowEmpty, initialTab }: PopulatedStateProps)
     }
   }, [activeTab, timelineView])
 
-  // Reload clusters when switching to clusters view and expand all by default
+  // Reload clusters when switching to clusters view or AI Analysis tab
   useEffect(() => {
-    if (activeTab === "sessions" && timelineView === "clusters") {
+    if ((activeTab === "sessions" && timelineView === "clusters") || activeTab === "ai-analysis") {
       sendMessage<{ graph: KnowledgeGraph }>({ type: "REFRESH_GRAPH" })
         .then((res) => {
           if (res?.graph) {
             setClusters(res.graph)
-            // Expand all clusters by default
-            if (res.graph.nodes && res.graph.nodes.length > 0) {
+            // Expand all clusters by default when in clusters view
+            if (activeTab === "sessions" && res.graph.nodes && res.graph.nodes.length > 0) {
               const clusterIds = Array.from(new Set(res.graph.nodes.map(n => n.cluster)))
               setExpandedClusters(clusterIds)
             }
@@ -1724,7 +1724,11 @@ interface AIAnalysisPanelProps {
 }
 
 function AIAnalysisPanel({ clusters, generatedInsights, isGeneratingInsights, onGenerateInsights }: AIAnalysisPanelProps) {
-  const isDarkMode = document.documentElement.classList.contains('dark')
+  // Calculate unique cluster count from nodes
+  const uniqueClusterCount = clusters?.nodes
+    ? new Set(clusters.nodes.map(n => n.cluster)).size
+    : 0
+  const hasData = clusters && clusters.nodes && clusters.nodes.length > 0
 
   return (
     <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
@@ -1735,9 +1739,14 @@ function AIAnalysisPanel({ clusters, generatedInsights, isGeneratingInsights, on
         <p className="text-sm text-blue-800 dark:text-blue-200 mb-4" style={{ fontFamily: "'Breeze Sans'" }}>
           Generate AI-powered insights about your browsing patterns and research topics
         </p>
+        {!hasData && (
+          <p className="text-sm text-amber-700 dark:text-amber-400 mb-4" style={{ fontFamily: "'Breeze Sans'" }}>
+            Browse some pages first to build your knowledge graph, then generate insights.
+          </p>
+        )}
         <button
           onClick={onGenerateInsights}
-          disabled={isGeneratingInsights || !clusters}
+          disabled={isGeneratingInsights || !hasData}
           className="px-4 py-2 rounded-lg font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed transition-colors text-sm"
           style={{ fontFamily: "'Breeze Sans'" }}>
           {isGeneratingInsights ? "Generating..." : "Generate Insights"}
@@ -1763,14 +1772,14 @@ function AIAnalysisPanel({ clusters, generatedInsights, isGeneratingInsights, on
         </div>
       )}
 
-      {clusters && !isGeneratingInsights && !generatedInsights && (
+      {hasData && !isGeneratingInsights && !generatedInsights && (
         <div className="bg-gray-50 dark:bg-[#2C2C2E] rounded-xl p-4 border border-gray-200 dark:border-[#3A3A3C]">
           <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-300 mb-2" style={{ fontFamily: "'Breeze Sans'" }}>
             Knowledge Graph Summary
           </h3>
           <div className="text-sm text-gray-700 dark:text-gray-400 space-y-1">
             <p style={{ fontFamily: "'Breeze Sans'" }}>
-              Clusters found: <span className="font-medium">{clusters.length}</span>
+              Topic clusters: <span className="font-medium">{uniqueClusterCount}</span>
             </p>
             <p style={{ fontFamily: "'Breeze Sans'" }}>
               Total pages: <span className="font-medium">{clusters.nodes?.length || 0}</span>
